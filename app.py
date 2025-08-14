@@ -1,8 +1,10 @@
-from flask import Flask
+from flask import Flask, request
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
-from sqlalchemy import Date, String, ForeignKey, Float,Table, Column, Integer
+from sqlalchemy import Date, String, ForeignKey, Float, Table, Column, Integer
 from datetime import date
+from flask_marshmallow import Marshmallow
+
 
 app = Flask(__name__)
 
@@ -14,6 +16,7 @@ class Base(DeclarativeBase):
 
 
 db = SQLAlchemy(model_class = Base)
+ma = Marshmallow()
 
 
 db.init_app(app)
@@ -71,9 +74,55 @@ class Mechanics(Base):
     
     service_tickets: Mapped[list["Service_Tickets"]] = relationship("Service_Tickets", secondary=service_mechanics, 
                                                                     back_populates="mechanics")
+    
+
+class UserSchema(ma.SQLAlchemyAutoSchema):
+    class Meta:
+        model = Users
+        
+user_schema = UserSchema()
+users_schema = UsersSchema(many=True)
+        
+#CREATE USER ROUTE
+@app.route('/users', methods=['POST'])
+def create_user():
+    try:
+        data = user_schema.load(request.json)
+    except ValidationError as e:
+        return jsonify(e.messages), 400
+    
+    #Creating user object    
+    new_user = Users(**data)
+    db.session.add(new_user)
+    db.session.commit()
+    return user_schema.jsonify(new_user), 201
+
+
+#Read Users
+@app.route('/users', methods=["GET"])
+def read_users():
+    users = db.session.query(Users).all()
+    return users_schema.jsonify(users), 200
+
+
+#Read Individual User - Using a Dynamic Endpoint
+@app.route('/users/<int:user_id>', methods=["GET"])
+def read_users():
+    users = db.session.get(Users, user_id)
+    return users_schema.jsonify(user), 200
+
+
+#Delete a user
+@app.route('/users/<int:user_id>', methods=["DELETE"])
+def read_user(user_id):
+    user = db.session.get(Users, user_id)
+    db.session,delete(user)
+    db.session.commit()
+    return jsonify({"messgae": f"Successfully Deleted User {user_id}"}), 200
+
 
 
 with app.app_context():
     db.create_all()
     
-app.run()
+app.run(debug=True)
